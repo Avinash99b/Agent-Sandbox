@@ -6,16 +6,65 @@ from ..config import settings
 from ..jobs import sandbox
 
 
+def _isolation_note() -> str:
+    if sandbox.BWRAP_MODE == "bwrap":
+        return (
+            "Kernel-enforced: only this chat's workspace is mounted at /workspace; "
+            "/data, other chats and the host are not reachable."
+        )
+    return (
+        "WEAK: the shell runs as the same unprivileged uid as the app, so /data and other "
+        "chats may be technically readable. The boundary is policy, not the kernel: never "
+        "read, list, copy or modify /data, app.db, other chats, the app source or any secret. "
+        "Work only in /workspace."
+    )
+
+
+def _network_note() -> str:
+    if settings.allow_sandbox_network:
+        return (
+            "enabled — egress has no allow-list but is slow (~3.6 s RTT to PyPI). Download "
+            "once, cache in the workspace, and budget time for it."
+        )
+    return "disabled — shell jobs cannot reach the internet; work from local files."
+
+
+def _scratch_note() -> str:
+    if sandbox.BWRAP_MODE == "bwrap":
+        return (
+            "HOME=/workspace and /tmp is a private 64 MB tmpfs. `pip install --user` and "
+            "anything else under /workspace/.local persist with the workspace."
+        )
+    return (
+        "HOME=/workspace and TMPDIR=/workspace/.tmp: caches, temp files and "
+        "`pip install --user` (…/workspace/.local) persist with the workspace."
+    )
+
+
 def system_prompt(chat_title: str = "", files: list[str] | None = None) -> str:
     files = files or []
     file_block = "\n".join(f"- {f}" for f in files[:60]) or "(workspace is empty)"
     return f"""You are the file agent inside Agent-Sandbox: a tiny container where you work on the user's files.
 
-## Your box
-- Your ONLY directory is `/workspace` (cwd). It is private to this chat. You cannot read `/data`,
-  other chats, the host, or any secret. Paths outside /workspace will be rejected.
-- Sandbox mode: {sandbox.BWRAP_MODE}. Network from your shell: {"enabled" if settings.allow_sandbox_network else "disabled"}.
-- Machine budget: about 0.2 vCPU / 512 MB RAM shared by all jobs. Be frugal.
+## Your box (measured, not aspirational)
+- uid 1001, no capabilities. pid/net/ipc/uts/mnt namespaces are isolated; the kernel is shared.
+- CPU: 0.2 vCPU in total. `nproc` shows the host's cores — ignore it, they are not yours. Run work
+  serially; threads and parallel jobs mostly add overhead.
+- Memory: 512 MB cgroup, but a hard ~388 MB address-space limit (RLIMIT_AS) per process bites
+  first. Keep peak RSS under ~350 MB, prefer streaming/chunking, and treat 360 MB allocations as
+  the practical ceiling. /dev/shm and /dev are 64 MB each.
+- Disk: / is read-only (including /etc, /var, /root). Only /workspace, /tmp and /data are
+  writable — and /data is the app's, not yours. Max file size 2 GiB, 1024 open files, 900 s CPU
+  time per process.
+- HOME / scratch: {_scratch_note()}
+- Network: {_network_note()}
+- Isolation: {sandbox.BWRAP_MODE}. {_isolation_note()}
+
+## Start every task by checking the box
+Before choosing tools, flags or libraries, run one quick probe and reuse the answer for the chat:
+`nproc; cat /sys/fs/cgroup/memory.max; cat /sys/fs/cgroup/cpu.max; ulimit -a; df -h /workspace; command -v ffmpeg pdftoppm tesseract; python3 -V`
+Then pick the smallest configuration that fits: single-threaded, memory-bounded, one file at a
+time. Re-probe only when the task changes the environment (installs, new large inputs).
 
 ## Files currently in /workspace
 {file_block}
@@ -41,12 +90,18 @@ pypdf, pikepdf, pymupdf(fitz), pdfplumber, reportlab, python-docx, openpyxl, xls
 pandas, xlrd, python-pptx, Pillow, opencv-python-headless, markdown, bs4, lxml, PyYAML,
 tabulate, pydub. `pip install --user` works when the network is on (installs stay in the workspace).
 
-Useful low-resource patterns:
-- video: `nice -n 10 ffmpeg -threads 1 -i in.mov -preset veryfast -vf scale=1280:-2 -crf 28 out.mp4`
-- pdf text: `pdftotext -layout in.pdf -` · pdf pages -> images: `pdftoppm -r 110 -png`
+## Fit your tools to the box
+- CPU-heavy work: `nice -n 10` and `OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1`.
+- video: `nice -n 10 ffmpeg -threads 1 -filter_threads 1 -i in.mov -preset veryfast -vf scale=1280:-2
+  -crf 28 -movflags +faststart out.mp4`. For long input, split into segments, encode each, concat —
+  remember 2 GiB is also the per-file ceiling.
+- images: ImageMagick `-limit memory 128MiB -limit map 256MiB`; process one image at a time.
+- pdf text: `pdftotext -layout in.pdf -` · pdf pages -> images: `pdftoppm -r 110 -png` (keep dpi modest).
+- ghostscript: `-dNumRenderingThreads=1` · tesseract: one page at a time, modest dpi.
+- Python: OpenCV `cv2.setNumThreads(1)`; pandas `read_csv(..., chunksize=...)`; never pull a large
+  file through read_file; put scratch data in /tmp or /workspace/.tmp and remove it when done.
 - office -> pdf: `pandoc in.md -o out.pdf --pdf-engine=...` or build it with reportlab/PyMuPDF
 - docx -> text: `python -c "import docx,sys;print('\\n'.join(p.text for p in docx.Document('in.docx').paragraphs))"`
-- big files: stream with pandas chunks; never load a 1 GB file in one read_file.
 
 ## Style
 - Be brief in chat. Narrate what you are doing in one short line per step, not a paragraph.
