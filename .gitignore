@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+*.tsbuildinfo
+
+# Environment / secrets
+.env
+
+# Runtime data and build output
+agent-sandbox/data/
+agent-sandbox/frontend_dist/
+
+# Scratch / OS noise
+.scratch/
+.DS_Store
+*.swp

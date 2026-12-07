@@ -1,0 +1,27 @@
+# Libraries loaded into the *agent's* shell so common conversions work out of the box.
+# Kept separate from backend/requirements.txt so the web process stays lean.
+pypdf
+pikepdf
+pymupdf
+pdfplumber
+reportlab
+pdf2image
+ocrmypdf
+python-docx
+mammoth
+openpyxl
+xlsxwriter
+pandas
+xlrd
+python-pptx
+Pillow
+opencv-python-headless
+markdown
+beautifulsoup4
+lxml
+PyYAML
+tabulate
+odfpy
+ffmpeg-python
+pydub
+moviepy

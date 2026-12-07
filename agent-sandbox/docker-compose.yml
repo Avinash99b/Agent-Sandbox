@@ -1,0 +1,32 @@
+services:
+  agent-sandbox:
+    build: .
+    image: agent-sandbox:latest
+    container_name: agent-sandbox
+    restart: unless-stopped
+    # the documented budget: one tired little core and half a gig
+    cpus: 0.2
+    mem_limit: 512m
+    memswap_limit: 512m
+    ports:
+      - "8000:8000"
+    volumes:
+      - agent_data:/data
+    environment:
+      OPENAI_BASE: https://api.openai.com/v1
+      OPENAI_KEY: ${OPENAI_KEY:?set OPENAI_KEY in .env}
+      MODEL_NAME: ${MODEL_NAME:-gpt-4.1}
+      BASE_URL: ${BASE_URL:-http://localhost:8000}
+      AUTH_TOKEN: ${AUTH_TOKEN:?set AUTH_TOKEN in .env (long random string)}
+      MAX_CONCURRENT_JOBS: "2"
+      JOB_GRACE_SECONDS: "60"
+      ALLOW_SANDBOX_NETWORK: "true"
+      # a reverse proxy in front of the app? uncomment so it can pass the client address
+      # TRUST_PROXY_HEADERS: "1"
+      DATA_DIR: /data
+    # bubblewrap needs unprivileged user namespaces; some hosts need this
+    security_opt:
+      - seccomp=unconfined
+
+volumes:
+  agent_data:

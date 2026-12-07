@@ -1,0 +1,174 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light dark;
+  --sidebar-w: 268px;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-ink-50 text-ink-900 antialiased;
+  font-feature-settings: "cv11", "ss01";
+  overscroll-behavior-y: none;
+}
+.dark body {
+  @apply bg-ink-950 text-ink-100;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* visible focus everywhere, invisible for mouse users */
+:focus-visible {
+  outline: 2px solid theme("colors.accent.DEFAULT");
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+::selection {
+  background: theme("colors.accent.DEFAULT");
+  color: white;
+}
+
+/* scrollbars */
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(0 0 0 / 0.2) transparent;
+}
+.dark .scroll-thin {
+  scrollbar-color: rgb(255 255 255 / 0.18) transparent;
+}
+.scroll-thin::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.scroll-thin::-webkit-scrollbar-thumb {
+  background: rgb(0 0 0 / 0.18);
+  border-radius: 999px;
+}
+.dark .scroll-thin::-webkit-scrollbar-thumb {
+  background: rgb(255 255 255 / 0.16);
+}
+
+/* --- markdown --- */
+.md {
+  @apply text-[15px] leading-7 break-words;
+}
+.md > * + * {
+  @apply mt-3;
+}
+.md h1 { @apply text-2xl font-semibold mt-5; }
+.md h2 { @apply text-xl font-semibold mt-5; }
+.md h3 { @apply text-lg font-semibold mt-4; }
+.md h4 { @apply text-base font-semibold mt-4; }
+.md p { @apply my-0; }
+.md ul { @apply list-disc pl-6 space-y-1; }
+.md ol { @apply list-decimal pl-6 space-y-1; }
+.md li > p { @apply inline; }
+.md a { @apply text-accent underline underline-offset-2 hover:text-accent-hover; }
+.md strong { @apply font-semibold; }
+.md blockquote {
+  @apply border-l-2 border-ink-300 dark:border-ink-600 pl-4 text-ink-600 dark:text-ink-300 italic;
+}
+.md hr { @apply border-ink-200 dark:border-ink-700 my-5; }
+.md table { @apply w-full text-sm border-collapse; }
+.md thead th {
+  @apply text-left font-medium border-b border-ink-200 dark:border-ink-700 px-2 py-1.5;
+}
+.md tbody td { @apply border-b border-ink-100 dark:border-ink-800 px-2 py-1.5 align-top; }
+.md code {
+  @apply font-mono text-[0.86em] px-1.5 py-0.5 rounded bg-ink-200/70 dark:bg-white/10;
+}
+.md pre {
+  @apply font-mono text-[13px] leading-6 rounded-xl p-4 overflow-x-auto
+         bg-ink-900 text-ink-100 dark:bg-black/60 border border-black/10 dark:border-white/10;
+}
+.md pre code { @apply bg-transparent p-0 text-inherit text-[13px]; }
+.md img { @apply rounded-xl max-w-full; }
+
+/* code block shell */
+.codeblock { @apply relative my-3; }
+.codeblock > pre { @apply mt-0; }
+.codeblock .cb-head {
+  @apply flex items-center justify-between rounded-t-xl bg-ink-800 dark:bg-black/70
+         text-ink-300 text-[11px] font-mono px-3 py-1.5 border border-black/10
+         dark:border-white/10 border-b-0;
+}
+.codeblock .cb-copy {
+  @apply opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition
+         text-[11px] px-2 py-0.5 rounded hover:bg-white/10;
+}
+.codeblock > pre { @apply rounded-t-none; }
+
+/* syntax tinting */
+.tok-k { color: #ff9ea8; }
+.tok-s { color: #a5e8b7; }
+.tok-n { color: #f5d491; }
+.tok-c { color: #8e8ea0; font-style: italic; }
+.tok-f { color: #9fd4ff; }
+
+/* composer textarea */
+.composer textarea,
+textarea#composer-input {
+  @apply resize-none bg-transparent outline-none placeholder:text-ink-500
+         dark:placeholder:text-ink-500 max-h-[42vh] min-h-[24px] leading-6;
+}
+textarea#composer-input {
+  @apply w-full;
+}
+textarea#composer-input:focus-visible {
+  outline: none;
+}
+
+.glass {
+  @apply bg-white/85 dark:bg-ink-900/80 backdrop-blur-xl;
+}
+
+.tool-card pre {
+  @apply text-[12px] leading-5 rounded-lg p-3 overflow-auto max-h-72
+         bg-ink-950 text-ink-200 border border-white/10;
+}
+
+/* ansi colours in logs */
+.ansi { white-space: pre-wrap; word-break: break-word; }
+.ansi .a-red { color: #ff8b8b; }
+.ansi .a-green { color: #8ef0a9; }
+.ansi .a-yellow { color: #f7d774; }
+.ansi .a-blue { color: #8dc4ff; }
+.ansi .a-magenta { color: #f0a6ff; }
+.ansi .a-cyan { color: #8ff0e3; }
+.ansi .a-dim { opacity: 0.6; }
+.ansi .a-bold { font-weight: 600; }
+
+.skeleton {
+  @apply relative overflow-hidden bg-ink-200/70 dark:bg-white/10 rounded;
+}
+.skeleton::after {
+  content: "";
+  @apply absolute inset-0 animate-[shimmer_1.6s_infinite];
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.25), transparent);
+  transform: translateX(-100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.safe-b {
+  padding-bottom: env(safe-area-inset-bottom);
+}
