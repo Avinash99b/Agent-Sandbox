@@ -13,7 +13,7 @@ services:
     volumes:
       - agent_data:/data
     environment:
-      OPENAI_BASE: https://api.openai.com/v1
+      OPENAI_BASE: ${OPENAI_BASE:-https://api.openai.com/v1}
       OPENAI_KEY: ${OPENAI_KEY:?set OPENAI_KEY in .env}
       MODEL_NAME: ${MODEL_NAME:-gpt-4.1}
       BASE_URL: ${BASE_URL:-http://localhost:8000}
