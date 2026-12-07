@@ -28,7 +28,7 @@ WORKDIR /app
 COPY backend/requirements.txt ./backend-requirements.txt
 RUN pip install -r backend-requirements.txt
 COPY backend/ ./backend
-COPY --from=web /web/dist ./frontend_dist
+COPY --from=web /frontend_dist ./frontend_dist
 
 RUN mkdir -p /data && chown -R agent:agent /data /app
 USER agent

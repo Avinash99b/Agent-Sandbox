@@ -21,6 +21,8 @@ services:
       MAX_CONCURRENT_JOBS: "2"
       JOB_GRACE_SECONDS: "60"
       ALLOW_SANDBOX_NETWORK: "true"
+      # host blocks unprivileged user namespaces (Ubuntu AppArmor) -> weak mode
+      ALLOW_WEAK_ISOLATION: ${ALLOW_WEAK_ISOLATION:-false}
       # a reverse proxy in front of the app? uncomment so it can pass the client address
       # TRUST_PROXY_HEADERS: "1"
       DATA_DIR: /data
