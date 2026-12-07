@@ -149,11 +149,12 @@ export const api = {
     const url = `/api/files/${file.id}/download`;
     const w = window as unknown as {
       showSaveFilePicker?: (o: unknown) => Promise<{
-        createWritable: () => Promise<{
-          write: (c: ReadableStream<Uint8Array>) => Promise<void>;
-          close: () => Promise<void>;
-          abort?: () => Promise<void>;
-        }>;
+        // FileSystemWritableFileStream extends WritableStream, so the body is
+        // piped in; write() takes BufferSource | Blob | string | WriteParams,
+        // not a ReadableStream.
+        createWritable: () => Promise<
+          WritableStream<Uint8Array> & { abort?: () => Promise<void> }
+        >;
       }>;
     };
     const canStream =
@@ -174,10 +175,15 @@ export const api = {
         if (!res.ok || !res.body) throw new ApiError(res.status, "download failed");
         const writable = await handle.createWritable();
         try {
-          await writable.write(res.body);
-          await writable.close();
+          // pipeTo closes the destination on success, so no write()/close() here.
+          await res.body.pipeTo(writable);
         } catch (e) {
-          await writable.abort?.();
+          // a failed pipe may have already errored/closed the stream
+          try {
+            await writable.abort?.();
+          } catch {
+            /* already closed */
+          }
           throw e;
         }
         return;
