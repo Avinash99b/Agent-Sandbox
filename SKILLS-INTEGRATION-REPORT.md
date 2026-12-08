@@ -187,13 +187,13 @@ as **0.25 vCPU** (x86 OCPU = 2 threads). Times are wall-clock for one unit of wo
 
 | Config (vCPU / RAM / `RLIMIT_AS`) | numpy **no pin** | pandas **no pin** | ffmpeg 320×240, default stack | ffmpeg 640×480, default stack, no x264 pin | 640×480 pinned | 1280×720 pinned | cpu-loop | numpy matmul |
 |---|---|---:|---|---:|---|---:|---:|---:|---:|
-| **current 0.20 / 512 MB / 388** | **abort** | **abort** | 0 B | 0 B | 644 ms (flaky) | **fails** | 1501 ms | 648 ms |
-| 0.25 / 512 MB / 388 | abort | abort | 0 B | 0 B | 647 ms | fails | 1204 ms | 458 ms |
-| 0.20 / 1 GB / 868 | **OK** | **OK** | 0 B | 0 B | 744 ms | 1248 ms | 1461 ms | 559 ms |
-| **proposed 0.25 / 1 GB / 868** | **OK** | **OK** | 0 B | 0 B | 547 ms | 948 ms | 1156 ms | 377 ms |
-| 0.50 / 1 GB / 868 | OK | OK | 0 B | 0 B | 220 ms | 386 ms | 541 ms | 166 ms |
-| 1.00 / 1 GB / 868 | OK | OK | 0 B | 0 B | 102 ms | 187 ms | 242 ms | 94 ms |
-| 1.00 / 2 GB / 1868 | OK | OK | 7627 B | 9959 B | 107 ms | 196 ms | 264 ms | 96 ms |
+| **current 0.20 / 512 MB / 388** | **abort** | **abort** | 0 B | 0 B | 859 ms (flaky) | partial, rc 187 | 1363 ms | 611 ms |
+| 0.25 / 512 MB / 388 | abort | abort | 0 B | 0 B | 649 ms | partial, rc 187 | 1156 ms | 456 ms |
+| 0.20 / 1 GB / 868 | **OK** | **OK** | 0 B | 0 B | 663 ms | 14214 B | 1454 ms | 642 ms |
+| **proposed 0.25 / 1 GB / 868** | **OK** | **OK** | 0 B | 0 B | 456 ms | 14214 B | 1158 ms | 450 ms |
+| 0.50 / 1 GB / 868 | OK | OK | 0 B | 0 B | 181 ms | 14214 B | 545 ms | 168 ms |
+| 1.00 / 1 GB / 868 | OK | OK | 0 B | 0 B | 120 ms | 14214 B | 246 ms | 99 ms |
+| 1.00 / 2 GB / 1868 | OK | OK | 7627 B | 9959 B | 155 ms | 14214 B | 253 ms | 100 ms |
 
 **What the upgrade actually buys**
 
@@ -203,8 +203,8 @@ as **0.25 vCPU** (x86 OCPU = 2 threads). Times are wall-clock for one unit of wo
 2. **The ffmpeg thread-stack trap is *not* fixed by 1 GB.** Without `ulimit -s 2048`, ffmpeg still
    writes 0-byte files at AS 868; only **2 GB** (AS ≈ 1868 MB) makes the default stack work. So
    `ulimit -s 2048` (+ x264 pins) stays mandatory — the skill guidance is still required.
-3. **CPU: 1/8 OCPU is marginal.** Going 0.20 → 0.25 vCPU is only ~15–20% on CPU-bound work
-   (1501 → 1204 ms). If speed matters, the real steps are 0.5 (≈2.7×) or 1.0 (≈6×). The proposed
+3. **CPU: 1/8 OCPU is marginal.** Going 0.20 → 0.25 vCPU is only ~15 % on CPU-bound work
+   (1363 → 1156 ms). If speed matters, the real steps are 0.5 (≈2.5×) or 1.0 (≈5.5×). The proposed
    bump mostly matters because it *also* comes with 1 GB.
 4. **⚠ The RAM only helps if the app is told about it.** `RLIMIT_AS` comes from
    `MEM_WATCHDOG_MB` (default 420 → 388 MB), **not** from the container's memory. On a 1 GB server
