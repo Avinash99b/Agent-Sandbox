@@ -45,7 +45,7 @@ class Settings:
     allow_weak_isolation: bool = False
     demo_mode: bool = False
     job_timeout_default: int = 900
-    max_tool_iterations: int = 40
+    max_tool_iterations: int = 80
     tool_output_tail_kb: int = 16
     mem_watchdog_mb: int = 420
     tmpfs_mb: int = 64
@@ -96,7 +96,7 @@ def load_settings() -> Settings:
         allow_weak_isolation=_bool("ALLOW_WEAK_ISOLATION", False),
         demo_mode=os.environ.get("DEMO_MODE", "").strip().lower() in {"1", "true", "yes", "on"},
         job_timeout_default=max(5, _int("JOB_TIMEOUT_DEFAULT", 900)),
-        max_tool_iterations=max(1, _int("MAX_TOOL_ITERATIONS", 40)),
+        max_tool_iterations=max(1, _int("MAX_TOOL_ITERATIONS", 80)),
         tool_output_tail_kb=max(1, _int("TOOL_OUTPUT_TAIL_KB", 16)),
         mem_watchdog_mb=max(64, _int("MEM_WATCHDOG_MB", 420)),
         tmpfs_mb=max(8, _int("SANDBOX_TMP_MB", 64)),

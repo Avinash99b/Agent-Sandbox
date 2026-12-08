@@ -16,6 +16,7 @@ from ..agent.loop import (
     _cancel_running,
     cancel_turn,
     chat_lock,
+    extract_thinking,
     regenerate,
     start_turn,
     turn_state,
@@ -225,8 +226,12 @@ async def edit_message(chat_id: str, message_id: str, body: EditBody):
     text = body.content.strip()
     if not text:
         raise HTTPException(400, "empty message")
+    thinking, text = extract_thinking(text)
 
     meta = loads(row["meta"], {})
+    meta.pop("thinking", None)
+    if thinking:
+        meta["thinking"] = thinking
     atts = [a["id"] for a in (meta.get("attachments") or []) if a.get("id")]
 
     # hold the chat lock across cancel -> truncate -> restart, so the discarded
@@ -243,7 +248,8 @@ async def edit_message(chat_id: str, message_id: str, body: EditBody):
         for d in doomed:
             drop_index("message", d["id"])
 
-        conn.execute("UPDATE messages SET content=? WHERE id=?", (text, message_id))
+        conn.execute("UPDATE messages SET content=?, meta=? WHERE id=?",
+                     (text, json.dumps(meta), message_id))
         from ..db import index_text
 
         index_text("message", message_id, chat_id, text)

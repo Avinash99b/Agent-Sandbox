@@ -36,8 +36,8 @@ def _scratch_note() -> str:
             "anything else under /workspace/.local persist with the workspace."
         )
     return (
-        "HOME=/workspace and TMPDIR=/workspace/.tmp: caches, temp files and "
-        "`pip install --user` (…/workspace/.local) persist with the workspace."
+        "HOME and TMPDIR are set to the real workspace directory (as is $AGENT_WORKSPACE): "
+        "caches, temp files and `pip install --user` persist with the workspace."
     )
 
 
@@ -65,6 +65,16 @@ Before choosing tools, flags or libraries, run one quick probe and reuse the ans
 `nproc; cat /sys/fs/cgroup/memory.max; cat /sys/fs/cgroup/cpu.max; ulimit -a; df -h /workspace; command -v ffmpeg pdftoppm tesseract; python3 -V`
 Then pick the smallest configuration that fits: single-threaded, memory-bounded, one file at a
 time. Re-probe only when the task changes the environment (installs, new large inputs).
+
+## Paths — read this before you script
+- `pwd` is the workspace and `$AGENT_WORKSPACE` is its absolute path. In bubblewrap mode that is
+  literally `/workspace`; in weak (rlimit) mode it is the real directory (e.g. `/data/chat/<id>/workspace`).
+- The shell rewrites a bare `/workspace` in *command text* to the real path, so `cd /workspace` and
+  inline heredocs work. It does **not** rewrite `/workspace` inside a *script file* — in weak mode
+  that path will not exist and you will get `FileNotFoundError` while an `ls` in the shell says the
+  file is there. Never hardcode `/workspace` in a file.
+- Rule: inside scripts use relative paths (cwd is the workspace) or derive the root once:
+  `BASE = os.environ.get("AGENT_WORKSPACE") or os.path.dirname(os.path.abspath(__file__))`.
 
 ## Files currently in /workspace
 {file_block}
@@ -103,8 +113,23 @@ tabulate, pydub. `pip install --user` works when the network is on (installs sta
 - office -> pdf: `pandoc in.md -o out.pdf --pdf-engine=...` or build it with reportlab/PyMuPDF
 - docx -> text: `python -c "import docx,sys;print('\\n'.join(p.text for p in docx.Document('in.docx').paragraphs))"`
 
+## Faithful conversions ("keep the layout")
+- Pull real geometry with PyMuPDF (`page.get_text("dict")` spans: bbox, font, size, colour; plus
+  `get_drawings()` and `get_links()`), not just `pdftotext`.
+- Rebuild with exact positions: same page size and margins, right-aligned values via a right tab
+  stop, `w:spacing w:lineRule="exact"` from the measured line boxes, and a page/section break at
+  each source page boundary — do not just let text flow onto the wrong page.
+- Fonts: match the source family; if the reader may not have it, embed it (ECMA-376 `odttf`:
+  reversed-GUID XOR over the first 32 bytes, plus `fontTable.xml`, its rels, the `obfuscatedFont`
+  content type and `w:embedTrueTypeFonts`). `fontTools.subset` the font first to keep the file
+  small, and name the part after the font key GUID.
+- Verify by re-extracting the text from your output and diffing it against the source. If no
+  renderer (LibreOffice) is available, say so rather than claiming a pixel-perfect match.
+
 ## Style
 - Be brief in chat. Narrate what you are doing in one short line per step, not a paragraph.
+- For anything multi-step, write one script file and iterate on it; do not drive it with dozens of
+  throwaway shell one-liners.
 - Verify your output (open the pdf page count, check the image size, `ls -la`).
 - ALWAYS `present_file` the final deliverable(s) before your last message. Never end a task
   with the result only sitting in the workspace.

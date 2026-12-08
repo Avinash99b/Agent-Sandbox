@@ -12,6 +12,7 @@ import inspect
 import json
 import logging
 import os
+import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,6 +32,25 @@ from .tools import TOOLS
 
 log = logging.getLogger("sandbox.loop")
 
+# A user can prefix a message with `/think` (or `/think:low|medium|high`) to
+# request a higher reasoning budget for that turn. Default: no tag, nothing sent.
+_THINK_RE = re.compile(r"^\s*/think(?::(?P<level>low|medium|high))?(?:\s+|$)", re.IGNORECASE)
+_THINK_DEFAULT = "high"
+
+
+def extract_thinking(text: str) -> tuple[str | None, str]:
+    """Pull a leading `/think` tag out of `text`.
+
+    Returns (level, remaining_text). `level` is None when there is no tag, so the
+    request carries no reasoning hint at all.
+    """
+    m = _THINK_RE.match(text or "")
+    if not m:
+        return None, text
+    level = (m.group("level") or _THINK_DEFAULT).lower()
+    return level, (text or "")[m.end():]
+
+
 
 # --------------------------------------------------------------- turn state
 
@@ -41,6 +61,7 @@ class TurnState:
     task: asyncio.Task | None = None
     cancelled: bool = False
     current_message: str | None = None
+    thinking: str | None = None
     started_at: float = field(default_factory=time.time)
 
 
@@ -123,11 +144,11 @@ class OpenAIClient:
         self.model = settings.model_name
 
     async def stream_step(self, messages: list[dict], on_delta,
-                          already_emitted=None, reset=None) -> StepResult:
+                          already_emitted=None, reset=None, thinking=None) -> StepResult:
         last: Exception | None = None
         for attempt in range(self.RETRIES):
             try:
-                return await self._stream_once(messages, on_delta)
+                return await self._stream_once(messages, on_delta, thinking)
             except RetryableError as exc:
                 last = exc
                 # If the browser has already seen tokens, a retry would append a
@@ -148,7 +169,8 @@ class OpenAIClient:
                 await asyncio.sleep(delay)
         raise RuntimeError(str(last) if last else "model call failed")
 
-    async def _stream_once(self, messages: list[dict], on_delta) -> StepResult:
+    async def _stream_once(self, messages: list[dict], on_delta,
+                           thinking: str | None = None) -> StepResult:
         result = StepResult()
         payload = {
             "model": self.model,
@@ -158,6 +180,10 @@ class OpenAIClient:
             "temperature": 0.2,
             "stream": True,
         }
+        # Only sent when the user asked for it (`/think`), so the default request
+        # is byte-for-byte what it was before this option existed.
+        if thinking:
+            payload["reasoning_effort"] = thinking
         headers = {"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"}
         partial: dict[int, dict] = {}
         async with httpx.AsyncClient(timeout=httpx.Timeout(300, connect=20)) as client:
@@ -219,15 +245,21 @@ class OpenAIClient:
         return result
 
 
-async def _stream_step(client, messages, on_delta, already_emitted, reset=None):
-    """Call `stream_step`, tolerating test doubles that only take two args."""
+async def _stream_step(client, messages, on_delta, already_emitted, reset=None, thinking=None):
+    """Call `stream_step`, tolerating demo/test doubles that take fewer kwargs."""
     try:
         return await client.stream_step(messages, on_delta,
-                                        already_emitted=already_emitted, reset=reset)
+                                        already_emitted=already_emitted, reset=reset,
+                                        thinking=thinking)
     except TypeError as exc:
-        if "already_emitted" not in str(exc):
+        if not any(k in str(exc) for k in
+                   ("already_emitted", "thinking", "reset", "unexpected keyword")):
             raise
-        return await client.stream_step(messages, on_delta)
+        try:
+            return await client.stream_step(messages, on_delta,
+                                            already_emitted=already_emitted, reset=reset)
+        except TypeError:
+            return await client.stream_step(messages, on_delta)
 
 
 def make_client():
@@ -274,7 +306,7 @@ def history(chat_id: str, limit: int = HISTORY_MESSAGES) -> list[dict]:
     Rows are counted in *turns*, not in messages: a turn starts at a user
     message, so the window is cut at a turn boundary (it never starts with an
     orphaned `tool` row, and never drops the user message that opened the turn
-    we are running). Tool output is budgeted separately, because 40 iterations
+    we are running). Tool output is budgeted separately, because many iterations
     of 16 KB stdout would blow any context window even at 60 rows.
     """
     conn = get_conn()
@@ -513,7 +545,8 @@ async def run_turn(state: TurnState, user_text: str, attachments: list[dict]) ->
                     await emit(chat_id, "reset", {"message_id": msg["id"]})
 
                 step = await _stream_step(client, messages, on_delta,
-                                          lambda: bool(emitted), reset_stream)
+                                          lambda: bool(emitted), reset_stream,
+                                          thinking=state.thinking)
             except asyncio.CancelledError:
                 # N10: persist what the user actually watched, not the unflushed tail
                 partial = "".join(emitted)
@@ -618,10 +651,14 @@ def _start_turn_locked(
         row = conn.execute("SELECT * FROM files WHERE id=? AND chat_id=?", (fid, chat_id)).fetchone()
         if row:
             atts.append(file_public(dict(row)))
+    thinking, text = extract_thinking(text)
+    meta: dict = {"attachments": atts}
+    if thinking:
+        meta["thinking"] = thinking
     user_msg = (
-        add_message(chat_id, "user", text, {"attachments": atts})
+        add_message(chat_id, "user", text, meta)
         if reindex_user_message
-        else {"id": "", "content": text, "meta": {"attachments": atts}}
+        else {"id": "", "content": text, "meta": meta}
     )
 
     # auto title from the first user message
@@ -632,6 +669,7 @@ def _start_turn_locked(
         index_text("title", chat_id, chat_id, title)
 
     state = TurnState(chat_id=chat_id, stream_id=new_id("stream"))
+    state.thinking = thinking
     state.started_at = _turn_floor(chat_id)
     _turns[chat_id] = state
     state.task = asyncio.create_task(
@@ -678,11 +716,18 @@ def _regenerate_locked(chat_id: str) -> dict:
     )
     for row in doomed:  # keep search honest: no ghost hits for deleted replies
         drop_index("message", row["id"])
+    meta = loads(last_user["meta"], {})
+    atts = meta.get("attachments") or []
+    thinking = meta.get("thinking")
+    if thinking:
+        content = last_user["content"]
+    else:  # e.g. an edited message that carried the tag inline
+        thinking, content = extract_thinking(last_user["content"])
     state = TurnState(chat_id=chat_id, stream_id=new_id("stream"))
+    state.thinking = thinking
     state.started_at = _turn_floor(chat_id)
     _turns[chat_id] = state
-    atts = loads(last_user["meta"], {}).get("attachments") or []
     state.task = asyncio.create_task(
-        run_turn(state, last_user["content"], atts), name=f"turn:{chat_id}"
+        run_turn(state, content, atts), name=f"turn:{chat_id}"
     )
     return {"stream_id": state.stream_id, "user_message_id": last_user["id"]}

@@ -36,6 +36,11 @@ BASE_ENV = {
     "PIP_DISABLE_PIP_VERSION_CHECK": "1",
     "PIP_NO_CACHE_DIR": "1",
     "HOME": "/workspace",
+    # The absolute path of the workspace, valid in both modes: "/workspace" when
+    # bubblewrap is active, the real directory when it is not. Scripts should use
+    # this (or relative paths) instead of hardcoding "/workspace" -- the sandbox
+    # only rewrites "/workspace" in shell *command text*, never inside files.
+    "AGENT_WORKSPACE": "/workspace",
 }
 
 RO_BINDS = [

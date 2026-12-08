@@ -79,11 +79,12 @@ Set `OPENAI_KEY` + `MODEL_NAME` and restart to get the real agent.
 |---|---|
 | **Login** | Single shared token, HttpOnly cookie (30 days, `SameSite=Lax`, `Secure` on https), Bearer also accepted, constant-time compare, 5 failed logins/min per IP. |
 | **Chat** | Streaming markdown (sanitised with DOMPurify, syntax-tinted code blocks with copy), tool-call cards with live job status, backgrounded jobs with a Kill button, presented-file cards, stop / regenerate / edit-and-resend. |
+| **Thinking mode** | Prefix a message with `/think` (default level `high`, or `/think:low\|medium\|high`) to send `reasoning_effort` for that turn; without the tag no reasoning hint is sent. |
 | **Composer** | Auto-growing, Enter sends, Shift+Enter newline, Esc blurs, drag-drop anywhere, paste files, multi-select, per-file progress / cancel / retry. |
 | **Sidebar** | FTS5 search (Ctrl/Cmd+K, 250 ms debounce, match snippets), cursor-paginated list grouped Today / Yesterday / Previous 7 days / Older, rename, delete, collapse, mobile drawer. |
 | **/files** | All files across chats, filters (All / Presented / Uploaded / Workspace), sort by date/size/name, search, virtualised rows, preview for md/txt/csv/json/pdf/images/media, download (Range capable — streamed to disk with the File System Access API, blob fallback), delete with confirmation. Deleting a presented file asks whether to keep the workspace copy. |
 | **Jobs** | `queued → running → done \| failed \| killed \| killed_oom \| lost`, max 2 concurrent, 60 s grace window, per-process-group kill (SIGTERM → SIGKILL), timeout kill, memory watchdog, full logs on disk with tapering in model context. |
-| **Agent** | OpenAI tool-calling loop over `OPENAI_BASE`, streaming deltas, parallel tool calls as independent jobs, 40-iteration guard, **3 attempts with exponential backoff** on 429/5xx/network errors, auto chat titles. |
+| **Agent** | OpenAI tool-calling loop over `OPENAI_BASE`, streaming deltas, parallel tool calls as independent jobs, 80-iteration guard, **3 attempts with exponential backoff** on 429/5xx/network errors, auto chat titles. |
 | **Sandbox** | bubblewrap (`--unshare-all`, ro-bind system dirs, only the chat workspace rw, fresh tmpfs, `--die-with-parent`); automatic fallback to scrubbed-env + rlimits with a loud startup warning. |
 | **UX** | Light/dark/system theme, responsive down to 390 px with safe-area insets, keyboard accessible, `prefers-reduced-motion`, skeleton loaders, toasts, offline banner, SSE resume via `Last-Event-ID`. |
 
@@ -100,6 +101,7 @@ Set `OPENAI_KEY` + `MODEL_NAME` and restart to get the real agent.
 | `AUTH_TOKEN` | yes | random per boot | shared access token |
 | `MAX_CONCURRENT_JOBS` | no | `2` | parallel running jobs |
 | `JOB_GRACE_SECONDS` | no | `60` | how long a tool call blocks before returning a `job_id` |
+| `MAX_TOOL_ITERATIONS` | no | `80` | hard cap on model↔tool steps inside one turn (raise for long, multi-step builds) |
 | `MAX_UPLOAD_MB` | no | `0` (unlimited) | per-file upload cap |
 | `ALLOW_SANDBOX_NETWORK` | no | `true` | shell jobs may reach the network (`pip install`, downloads) |
 | `ALLOW_WEAK_ISOLATION` | no | `false` | **the app refuses to boot** without usable bubblewrap. Set to `1` to accept scrubbed-env jobs instead (dev/CI only — jobs can then read `/data`). |
