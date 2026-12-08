@@ -50,6 +50,7 @@ class Settings:
     mem_watchdog_mb: int = 420
     tmpfs_mb: int = 64
     frontend_dist: Path = Path(__file__).resolve().parent.parent / "frontend_dist"
+    skills_dir: Path = Path(__file__).resolve().parent.parent / "skills"
     _warnings: list[str] = field(default_factory=list)
 
     @property
@@ -103,6 +104,10 @@ def load_settings() -> Settings:
         frontend_dist=Path(
             os.environ.get("FRONTEND_DIST")
             or (Path(__file__).resolve().parent.parent / "frontend_dist")
+        ),
+        skills_dir=Path(
+            os.environ.get("SKILLS_DIR")
+            or (Path(__file__).resolve().parent.parent / "skills")
         ),
     )
 

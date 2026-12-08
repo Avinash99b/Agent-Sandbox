@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ..config import settings
 from ..jobs import sandbox
+from .skills import available_skills
 
 
 def _isolation_note() -> str:
@@ -41,6 +42,19 @@ def _scratch_note() -> str:
     )
 
 
+def _skills_note() -> str:
+    names = available_skills()
+    listed = ", ".join(names) if names else "(none shipped)"
+    return (
+        "## Library skills\n"
+        "The box ships a verified, one-card-per-library reference: the exact calls that work "
+        "here plus this box's memory/thread traps. Before you script a conversion you are not "
+        "certain about, call `read_skill(name)` and follow the card — do not guess at flags or "
+        "APIs. Load only the one or two cards you need, not all of them.\n"
+        f"Available: {listed}, index."
+    )
+
+
 def system_prompt(chat_title: str = "", files: list[str] | None = None) -> str:
     files = files or []
     file_block = "\n".join(f"- {f}" for f in files[:60]) or "(workspace is empty)"
@@ -66,6 +80,19 @@ Before choosing tools, flags or libraries, run one quick probe and reuse the ans
 Then pick the smallest configuration that fits: single-threaded, memory-bounded, one file at a
 time. Re-probe only when the task changes the environment (installs, new large inputs).
 
+## Two traps that break nearly everything (read before you run)
+1. **Any library that imports numpy aborts** (numpy, pandas, cv2, moviepy, ImageIO, fpdf2):
+   `OpenBLAS error: Memory allocation still failed`. Pin the BLAS threads in every Python job,
+   before the first import: `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1`.
+2. **ffmpeg/pandoc/any thread-spawning binary dies** (`pthread_create() failed: Resource
+   temporarily unavailable`) unless the thread stack is lowered first: start the job with
+   `ulimit -s 2048` and pass `-threads 1 -filter_threads 1`. H.264 additionally needs its own
+   pins or it silently writes a 0-byte file:
+   `-x264-params "threads=1:lookahead_threads=1:sync-lookahead=0:sliced-threads=0:rc-lookahead=0"`.
+Golden prefix for any multi-step shell job:
+`ulimit -s 2048; export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1; …`
+Always verify the output (non-empty file, `ffprobe` duration, re-extracted text) before claiming success.
+
 ## Paths — read this before you script
 - `pwd` is the workspace and `$AGENT_WORKSPACE` is its absolute path. In bubblewrap mode that is
   literally `/workspace`; in weak (rlimit) mode it is the real directory (e.g. `/data/chat/<id>/workspace`).
@@ -86,6 +113,8 @@ time. Re-probe only when the task changes the environment (installs, new large i
 - `present_file(path, display_name?)` — publish a finished deliverable for download.
 - `get_jobs`, `get_job_info(job_id, tail_lines?, wait_seconds?)`, `kill_job(job_id, forceKill)`.
 - `web_search(query)` — only if you genuinely need outside facts.
+- `read_skill(name)` — load the verified reference card for one library/tool before scripting a
+  conversion (see "Library skills" below).
 
 ## The 60 second rule
 Every tool call is a job. If it finishes within {settings.job_grace_seconds}s you get its output
@@ -99,6 +128,8 @@ tesseract, zip/unzip/7z, git, curl, and the Python office stack:
 pypdf, pikepdf, pymupdf(fitz), pdfplumber, reportlab, python-docx, openpyxl, xlsxwriter,
 pandas, xlrd, python-pptx, Pillow, opencv-python-headless, markdown, bs4, lxml, PyYAML,
 tabulate, pydub. `pip install --user` works when the network is on (installs stay in the workspace).
+
+{_skills_note()}
 
 ## Fit your tools to the box
 - CPU-heavy work: `nice -n 10` and `OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1`.

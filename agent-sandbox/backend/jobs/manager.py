@@ -263,6 +263,8 @@ class JobManager:
         if tool == "exec_shell":
             cmd = (args.get("command") or "").strip().replace("\n", " ")
             return cmd[:140]
+        if tool == "read_skill":
+            return str(args.get("name") or "")[:140]
         for key in ("path", "query", "job_id", "display_name"):
             if args.get(key):
                 return str(args[key])[:140]

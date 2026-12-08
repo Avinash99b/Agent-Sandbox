@@ -134,6 +134,25 @@ TOOLS: list[dict] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_skill",
+            "description": (
+                "Load the verified reference card for one library/tool in this sandbox "
+                "(e.g. 'pymupdf', 'pandas', 'ffmpeg-python', 'python-docx', 'index'). Use it "
+                "before scripting a conversion: the cards record the exact calls that work "
+                "here plus the memory/thread traps. Load only the one or two you need."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "description": "Library name, e.g. 'pymupdf'."},
+                },
+                "required": ["name"],
+            },
+        },
+    },
 ]
 
 TOOL_NAMES = {t["function"]["name"] for t in TOOLS}

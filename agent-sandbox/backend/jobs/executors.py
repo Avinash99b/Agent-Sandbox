@@ -315,6 +315,27 @@ async def _kill_job(job: dict) -> None:
     jobs.finish_external(job["id"], "done", 0, None)
 
 
+# ------------------------------------------------------------------ skills
+
+async def _read_skill(job: dict) -> None:
+    """Serve one library reference card from `skills/` to the model.
+
+    Not a sandbox job: it reads a shipped file in the app process, so it is
+    instant and cannot touch the workspace. Path traversal is impossible because
+    the name must match a card that already lives under `settings.skills_dir`.
+    """
+    from ..agent.skills import load_skill
+
+    args = job.get("args") or {}
+    found, text = load_skill(args.get("name") or "")
+    if not found:
+        _log(job, "stdout", text)
+        jobs.finish_external(job["id"], "failed", None, text.splitlines()[0])
+        return
+    _log(job, "stdout", text)
+    jobs.finish_external(job["id"], "done", 0, None)
+
+
 # --------------------------------------------------------------- web search
 
 async def _web_search(job: dict) -> None:
@@ -340,6 +361,7 @@ EXECUTORS = {
     "get_job_info": _get_job_info,
     "kill_job": _kill_job,
     "web_search": _web_search,
+    "read_skill": _read_skill,
 }
 
 
